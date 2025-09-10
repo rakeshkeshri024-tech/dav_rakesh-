@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Search Results for {{ query }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}" />
+</head>
+<body class="results-page">
+    <div class="results-header-container">
+        <a href="/" class="header-logo-link">
+            <div class="header-logo">Radhe Radhe</div>
+        </a>
+        <div class="header-search-form-wrapper">
+            <form action="/search" method="GET" class="header-search-bar" id="results-search-form">
+                <input
+                    type="text"
+                    name="q"
+                    class="header-search-input"
+                    value="{{ query }}"
+                    id="results-search-input"
+                />
+                <div class="mic-icon-container" id="results-mic-icon">
+                    <span class="mic-icon">🎤</span>
+                </div>
+                <button type="submit" class="header-search-button">🔍</button>
+            </form>
+            <div class="search-tools">
+                <a
+                    href="{{ url_for('search', q=query, type='web', page=1) }}"
+                    class="tool-link {% if search_type == 'web' %}active{% endif %}"
+                >All</a>
+                <a
+                    href="{{ url_for('search', q=query, type='image', page=1) }}"
+                    class="tool-link {% if search_type == 'image' %}active{% endif %}"
+                >Images</a>
+                <a
+                    href="https://www.google.com/search?q={{ query }}&tbm=nws"
+                    class="tool-link"
+                    target="_blank"
+                >News</a>
+                <a
+                    href="https://www.google.com/maps/search/{{ query }}"
+                    class="tool-link"
+                    target="_blank"
+                >Maps</a>
+                <a
+                    href="https://www.youtube.com/results?search_query={{ query }}"
+                    class="tool-link"
+                    target="_blank"
+                >Videos</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="results-main-content">
+        <div class="results-stats">
+            {% if results_count is defined %}
+                <p>Lagbhag {{ results_count }} results ({{ response_time }} seconds)</p>
+            {% endif %}
+        </div>
+
+        <div class="search-results-list">
+            {% if results %}
+                {% for result in results %}
+                    <div class="result-item">
+                        <p class="result-url">{{ result.formattedUrl }}</p>
+                        <h3 class="result-title">
+                            <a href="{{ result.link }}" target="_blank">{{ result.title }}</a>
+                        </h3>
+                        <p class="result-snippet">{{ result.snippet }}</p>
+                    </div>
+                {% endfor %}
+            {% else %}
+                <div class="no-results-found">
+                    <p>Aapke search <b>"{{ query }}"</b> ke liye koi result nahi mila.</p>
+                    <p>Kuch suggestions:</p>
+                    <ul>
+                        <li>Apne spelling check karein.</li>
+                        <li>Dusre keywords try karein.</li>
+                        <li>Aur zyada general search terms istemal karein.</li>
+                    </ul>
+                    <p>Ya phir, Google par khojein: 
+                        <a href="https://www.google.com/search?q={{ query }}" target="_blank">Search "{{ query }}" on Google</a>
+                    </p>
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="pagination-container">
+            {% if prev_page_url %}
+                <a href="{{ prev_page_url }}" class="pagination-button">Previous</a>
+            {% endif %}
+            {% if next_page_url %}
+                <a href="{{ next_page_url }}" class="pagination-button">Next</a>
+            {% endif %}
+        </div>
+    </div>
+
+    <script>
+        // Voice Search Script (Jaisa pehle tha, waisa hi rakha hai)
+        const micIconResults = document.getElementById("results-mic-icon");
+        const searchInputResults = document.getElementById("results-search-input");
+        const searchFormResults = document.getElementById("results-search-form");
+
+        if (window.SpeechRecognition || window.webkitSpeechRecognition) {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            const recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.lang = "en-US";
+
+            micIconResults.addEventListener("click", () => {
+                recognition.start();
+            });
+
+            recognition.onstart = () => {
+                micIconResults.classList.add("listening");
+            };
+
+            recognition.onend = () => {
+                micIconResults.classList.remove("listening");
+            };
+
+            recognition.onresult = (event) => {
+                const transcript = event.results[0][0].transcript;
+                searchInputResults.value = transcript;
+                setTimeout(() => {
+                    searchFormResults.submit();
+                }, 500);
+            };
+
+            recognition.onerror = (event) => {
+                console.error("Speech recognition error:", event.error);
+                micIconResults.classList.remove("listening");
+            };
+        } else {
+            console.log("Speech recognition not supported in this browser.");
+            micIconResults.style.display = "none";
+        }
+    </script>
+</body>
+</html>
