@@ -1,6 +1,9 @@
-from flask import Flask, render_template, request, jsonify, json
+from flask import Flask, render_template, request, jsonify, json, url_for
 import requests
 import os
+import time
+from urllib.parse import urlparse # <- इसे जोड़ें
+from duckduckgo_search import DDGS # <- इसे जोड़ें (और googlesearch वाली लाइन हटा दें)
 
 app = Flask(__name__)
 
@@ -78,51 +81,72 @@ import time # Upar import section mein 'import time' jod dein
 
 @app.route('/search')
 def search():
-    """Handles the local search with pagination."""
-    query = request.args.get('q', '').lower()
+    """
+    Handles web search using a stabilized and reliable DuckDuckGo Search API call.
+    """
+    query = request.args.get('q', '').strip() # strip() function se faltu space hat jayenge
     search_type = request.args.get('type', 'web')
-    page = int(request.args.get('page', 1)) # Current page number
-    results_per_page = 5 # Ek page par kitne results dikhane hain
+    page = int(request.args.get('page', 1))
+    results_per_page = 10
 
-    start_time = time.time() # Search time calculate karne ke liye
-
+    start_time = time.time()
     found_results = []
-    if query:
-        for item in SEARCHABLE_DATA:
-            if item['type'] == search_type:
-                title = item.get('title', '').lower()
-                snippet = item.get('snippet', '').lower()
-                if query in title or query in snippet:
-                    found_results.append(item)
     
-    # Pagination logic
-    total_results = len(found_results)
-    start_index = (page - 1) * results_per_page
-    end_index = start_index + results_per_page
-    paginated_results = found_results[start_index:end_index]
+    # Agar search box khali hai to aage kuch na karein
+    if not query or search_type != 'web':
+        return render_template(
+            'results.html',
+            query=query, results=[], search_type=search_type,
+            response_time=round(time.time() - start_time, 2)
+        )
 
+    try:
+        # STABLE METHOD: Ek baar mein 25 results fetch karein, isse API call stable rahegi.
+        # Timeout add kiya hai taki app hang na ho.
+        all_ddgs_results = []
+        with DDGS(timeout=10) as ddgs:
+            # ddgs.text ek generator hai, ise list mein badalna zaroori hai
+            ddgs_generator = ddgs.text(query, region='in-en', max_results=25)
+            all_ddgs_results = list(ddgs_generator)
+
+        # Ab jo results mile hain, unhe manually pages mein baantein
+        start_index = (page - 1) * results_per_page
+        end_index = start_index + results_per_page
+        
+        paginated_list = all_ddgs_results[start_index:end_index]
+
+        for result in paginated_list:
+            found_results.append({
+                'link': result['href'],
+                'title': result['title'],
+                'snippet': result.get('body', 'Is result ke liye snippet uplabdh nahi hai.'),
+                'formattedUrl': urlparse(result['href']).netloc
+            })
+
+    except Exception as e:
+        # Agar koi bhi error aata hai to woh aapke terminal mein dikhega
+        print(f"--- SEARCH ENGINE MEIN ERROR AAYA ---")
+        print(f"Search Query: '{query}', Page Number: {page}")
+        print(f"Error Details: {e}")
+        print(f"------------------------------------")
+        
     response_time = round(time.time() - start_time, 2)
 
-    # Next aur Previous page URLs
-    next_page_url = None
-    if end_index < total_results:
-        next_page_url = url_for('search', q=query, type=search_type, page=page + 1)
-    
-    prev_page_url = None
-    if page > 1:
-        prev_page_url = url_for('search', q=query, type=search_type, page=page - 1)
+    # Behtar pagination logic
+    has_next_page = len(all_ddgs_results) > end_index
+    next_page_url = url_for('search', q=query, type=search_type, page=page + 1) if has_next_page else None
+    prev_page_url = url_for('search', q=query, type=search_type, page=page - 1) if page > 1 else None
 
     return render_template(
-        'results.html', 
-        query=query, 
-        results=paginated_results, # Ab paginated results bhej rahe hain
+        'results.html',
+        query=query,
+        results=found_results,
+        results_count=len(found_results),
         search_type=search_type,
-        results_count=total_results, # Total results count
-        response_time=response_time, # Search ka time
+        response_time=response_time,
         prev_page_url=prev_page_url,
         next_page_url=next_page_url
     )
-
 # ... (baaki code waisa hi rahega)
 # --- To-Do List ke liye Naye Functions aur Routes ---
 
